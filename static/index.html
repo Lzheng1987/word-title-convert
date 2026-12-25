@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word 标题自动编号转换</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: #f0f2f5; min-height: 100vh;
+    display: flex; justify-content: center; padding: 40px 16px;
+  }
+  .card {
+    background: #fff; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.08);
+    width: 100%; max-width: 640px; padding: 32px; height: fit-content;
+  }
+  h1 { font-size: 22px; color: #1a1a1a; margin-bottom: 6px; }
+  .sub { font-size: 13px; color: #888; margin-bottom: 24px; line-height: 1.6; }
+  .drop {
+    border: 2px dashed #c9cdd4; border-radius: 10px; padding: 36px 20px;
+    text-align: center; cursor: pointer; transition: all .2s; margin-bottom: 20px;
+  }
+  .drop:hover, .drop.over { border-color: #3370ff; background: #f0f6ff; }
+  .drop .icon { font-size: 36px; margin-bottom: 8px; }
+  .drop p { color: #666; font-size: 14px; }
+  .drop .hint { color: #aaa; font-size: 12px; margin-top: 6px; }
+  .file-chip {
+    display: none; align-items: center; gap: 8px; background: #f0f6ff;
+    border: 1px solid #b8d4ff; border-radius: 8px; padding: 10px 14px;
+    font-size: 14px; color: #1a1a1a; margin-bottom: 20px; word-break: break-all;
+  }
+  .file-chip.show { display: flex; }
+  .file-chip .size { color: #888; font-size: 12px; white-space: nowrap; }
+  .group { margin-bottom: 20px; }
+  .group .label { font-size: 14px; font-weight: 600; color: #333; margin-bottom: 10px; }
+  .presets { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .preset {
+    display: flex; align-items: flex-start; gap: 10px; border: 1px solid #e0e3e8;
+    border-radius: 8px; padding: 12px 14px; cursor: pointer; transition: all .15s;
+  }
+  .preset:hover { border-color: #3370ff; }
+  .preset input { margin-top: 3px; }
+  .preset.checked { border-color: #3370ff; background: #f0f6ff; }
+  .preset .name { font-size: 14px; font-weight: 600; color: #1a1a1a; }
+  .preset .demo { font-size: 12px; color: #888; margin-top: 3px; font-family: Consolas, monospace; }
+  .btn {
+    width: 100%; background: #3370ff; color: #fff; border: none; border-radius: 8px;
+    padding: 12px; font-size: 15px; font-weight: 600; cursor: pointer; transition: all .2s;
+    font-family: inherit;
+  }
+  .btn:hover { background: #2b5fd9; }
+  .btn:disabled { background: #a9c3ff; cursor: not-allowed; }
+  .result {
+    display: none; margin-top: 20px; border-radius: 8px; padding: 14px 16px;
+    font-size: 13px; line-height: 1.8;
+  }
+  .result.ok { background: #f0fff4; border: 1px solid #b7ebc0; color: #1a7a3a; }
+  .result.err { background: #fff2f0; border: 1px solid #ffccc7; color: #c0392b; }
+  .result b { font-weight: 600; }
+  .note {
+    margin-top: 18px; padding-top: 14px; border-top: 1px solid #f0f0f0;
+    font-size: 12px; color: #999; line-height: 1.8;
+  }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid #fff;
+    border-top-color: transparent; border-radius: 50%; animation: r .7s linear infinite;
+    vertical-align: -2px; margin-right: 6px; }
+  @keyframes r { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Word 标题自动编号转换</h1>
+  <div class="sub">AI 生成的 Word 文档标题编号通常是手写死的文本。本工具自动识别标题级别，<br>删除手写编号，并替换为 Word 自动多级编号（标题改动后编号自动更新）。</div>
+
+  <div class="drop" id="drop">
+    <div class="icon">📄</div>
+    <p>点击选择或拖拽 .docx 文件到此处</p>
+    <div class="hint">仅支持 .docx 格式，文件在本地处理，不会上传到外部服务器</div>
+  </div>
+  <input type="file" id="file" accept=".docx" style="display:none">
+
+  <div class="file-chip" id="chip">
+    <span id="chipName"></span><span class="size" id="chipSize"></span>
+  </div>
+
+  <div class="group">
+    <div class="label">编号样式</div>
+    <div class="presets" id="presets">
+      <label class="preset checked">
+        <input type="radio" name="preset" value="decimal" checked>
+        <div><div class="name">数字多级</div><div class="demo">1 　1.1 　1.1.1</div></div>
+      </label>
+      <label class="preset">
+        <input type="radio" name="preset" value="chapter">
+        <div><div class="name">章节式</div><div class="demo">第1章 　1.1 　1.1.1</div></div>
+      </label>
+      <label class="preset">
+        <input type="radio" name="preset" value="chinese">
+        <div><div class="name">中文式</div><div class="demo">第一章 　一、 　（一）</div></div>
+      </label>
+    </div>
+  </div>
+
+  <button class="btn" id="go" disabled>开始转换</button>
+  <div class="result" id="result"></div>
+
+  <div class="note">
+    说明：识别依据是标题样式（标题 1–9 / Heading 1–9）或段落大纲级别；只要识别为标题，就会删除「第X章、1.1、一、（一）」等手写编号前缀，并应用自动多级编号。
+    转换后如需自动目录，请在 Word 中删除原手写目录，通过「引用 → 目录 → 自动目录」重新插入。
+  </div>
+</div>
+
+<script>
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('file');
+const chip = document.getElementById('chip');
+const chipName = document.getElementById('chipName');
+const chipSize = document.getElementById('chipSize');
+const goBtn = document.getElementById('go');
+const result = document.getElementById('result');
+
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('over');
+  if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files.length) setFile(fileInput.files[0]); });
+
+document.querySelectorAll('#presets input').forEach(r => {
+  r.addEventListener('change', () => {
+    document.querySelectorAll('.preset').forEach(p => p.classList.remove('checked'));
+    r.closest('.preset').classList.add('checked');
+  });
+});
+
+function fmtSize(n) {
+  return n > 1048576 ? (n/1048576).toFixed(1) + ' MB' : (n/1024).toFixed(0) + ' KB';
+}
+function setFile(f) {
+  fileInput.files = new DataTransfer().files;
+  chipName.textContent = '📎 ' + f.name;
+  chipSize.textContent = fmtSize(f.size);
+  chip.classList.add('show');
+  goBtn.disabled = false;
+  result.className = 'result'; result.style.display = 'none';
+  if (f.name.toLowerCase().endsWith('.docx')) { window._file = f; }
+  else { window._file = null; goBtn.disabled = true; showError('仅支持 .docx 格式'); }
+}
+function showError(msg) {
+  result.className = 'result err'; result.style.display = 'block';
+  result.textContent = '❌ ' + msg;
+}
+
+goBtn.addEventListener('click', async () => {
+  if (!window._file) return;
+  const preset = document.querySelector('#presets input:checked').value;
+  const fd = new FormData();
+  fd.append('file', window._file);
+  fd.append('preset', preset);
+  goBtn.disabled = true;
+  goBtn.innerHTML = '<span class="spin"></span>转换中…';
+  result.style.display = 'none';
+  try {
+    const res = await fetch('/api/convert', { method: 'POST', body: fd });
+    const j = await res.json();
+    if (!j.ok) { showError(j.error || '转换失败'); return; }
+    // 显示统计
+    const total = ['1','2','3','4','5','6'].reduce((s,k)=>s+(j.stats[k]||0),0);
+    let lines = [];
+    ['1','2','3','4','5','6'].forEach(k => {
+      if (j.stats[k]) lines.push(`标题${k}：${j.stats[k]} 个`);
+    });
+    result.className = 'result ok'; result.style.display = 'block';
+    result.innerHTML = `✅ 转换完成！已下载 <b>${j.filename}</b><br>` +
+      `共识别标题 <b>${total}</b> 个（${lines.join('　')}），其中剥离手写编号 <b>${j.stats.stripped||0}</b> 个，并已应用自动编号。`;
+    // 下载
+    const bin = atob(j.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
+    const a = document.createElement('a');
+    a.href = url; a.download = j.filename; a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    showError('请求失败: ' + e.message);
+  } finally {
+    goBtn.disabled = false;
+    goBtn.textContent = '开始转换';
+  }
+});
+</script>
+</body>
+</html>
